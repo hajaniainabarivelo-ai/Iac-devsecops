@@ -1,0 +1,88 @@
+stages:
+  - test
+  - security
+  - build
+  - deploy
+
+variables:
+  TRIVY_CACHE_DIR: "$CI_PROJECT_DIR/.trivycache/"
+
+test:
+  stage: test
+  image: python:3.12.7-slim
+  script:
+    - python -m pip install -r requirements.txt -r requirements-dev.txt
+    - python -m pytest -v
+
+gitleaks:
+  stage: security
+  image:
+    name: zricethezav/gitleaks:latest
+    entrypoint: [""]
+  script:
+    - gitleaks detect --source . --verbose --exit-code 1
+
+semgrep:
+  stage: security
+  image: semgrep/semgrep:latest
+  script:
+    - semgrep --config auto --error --severity ERROR .
+  allow_failure: true
+
+trivy-fs:
+  stage: security
+  image:
+    name: aquasec/trivy:latest
+    entrypoint: [""]
+  cache:
+    key: trivy-db-cache
+    paths:
+      - .trivycache/
+  script:
+    - trivy fs --timeout 20m --exit-code 1 --severity CRITICAL,HIGH --ignore-unfixed .
+  allow_failure: true
+
+build:
+  stage: build
+  image: docker:27
+  services:
+    - name: docker:27-dind
+      command: ["--insecure-registry=gitlab.lab.local:5050"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" -t "$CI_REGISTRY_IMAGE:latest" .
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE:latest"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+trivy-image:
+  stage: build
+  image:
+    name: aquasec/trivy:latest
+    entrypoint: [""]
+  needs: ["build"]
+  cache:
+    key: trivy-db-cache
+    paths:
+      - .trivycache/
+  script:
+    - trivy image --timeout 20m --exit-code 1 --severity CRITICAL --ignore-unfixed --insecure --username "$CI_REGISTRY_USER" --password "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+deploy:
+  stage: deploy
+  image:
+    name: alpine/helm:latest
+    entrypoint: [""]
+  needs: ["trivy-image"]
+  script:
+    - export KUBECONFIG=$KUBECONFIG_FILE
+    - helm upgrade --install enterprise-app ./chart --namespace app --set image.tag=$CI_COMMIT_SHORT_SHA --wait --timeout 3m
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

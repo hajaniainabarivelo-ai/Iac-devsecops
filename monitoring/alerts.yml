@@ -1,0 +1,66 @@
+groups:
+  - name: lab
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} ({{ $labels.instance }}) injoignable"
+
+      - alert: MemoryHigh
+        expr: 1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RAM supérieure à 85 % sur {{ $labels.instance }}"
+
+      - alert: DiskHigh
+        expr: 1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} > 0.80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disque supérieur à 80 % sur {{ $labels.instance }}"
+
+      - alert: LvmThinPoolHigh
+        expr: lvm_thin_data_percent > 75
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Pool LVM à {{ $value }} %, risque d'io-error sur les VM"
+
+      - alert: LvmThinPoolFullSoon
+        expr: predict_linear(lvm_thin_data_percent[6h], 24 * 3600) > 100
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Le pool LVM sera plein dans moins de 24 h"
+
+      - alert: PodImagePullFailure
+        expr: kube_pod_container_status_waiting_reason{reason=~"ImagePullBackOff|ErrImagePull"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Pod {{ $labels.pod }} : image impossible à télécharger"
+
+      - alert: DeploymentReplicasLow
+        expr: kube_deployment_status_replicas_available{namespace="app"} < kube_deployment_spec_replicas{namespace="app"}
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Déploiement {{ $labels.deployment }} incomplet"
+
+      - alert: NodeNotReady
+        expr: kube_node_status_condition{condition="Ready", status="true"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Noeud {{ $labels.node }} NotReady"

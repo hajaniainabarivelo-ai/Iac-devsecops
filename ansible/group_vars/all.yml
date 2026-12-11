@@ -1,0 +1,7 @@
+---
+k3s_version: "v1.31.4+k3s1"
+k3s_master_ip: "{{ hostvars['k3s-master']['ansible_host'] }}"
+gitlab_ip: 192.168.183.10
+gitlab_host: gitlab.lab.local
+gitlab_registry: "{{ gitlab_host }}:5050"
+app_host: app.lab.local

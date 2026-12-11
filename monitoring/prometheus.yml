@@ -1,0 +1,56 @@
+global:
+  scrape_interval: 30s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: devops-01
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+
+  - job_name: k3s-nodes
+    static_configs:
+      - targets: ["192.168.183.130:9100", "192.168.183.129:9100"]
+
+  - job_name: proxmox
+    static_configs:
+      - targets: ["192.168.183.128:9100"]
+
+  - job_name: gitlab
+    metrics_path: /-/metrics
+    static_configs:
+      - targets: ["192.168.183.10:80"]
+
+  - job_name: kube-state-metrics
+    static_configs:
+      - targets: ["192.168.183.130:30080"]
+
+  - job_name: enterprise-app
+    kubernetes_sd_configs:
+      - role: pod
+        api_server: https://192.168.183.130:6443
+        bearer_token_file: /etc/prometheus/k8s-token
+        tls_config:
+          insecure_skip_verify: true
+        namespaces:
+          names: [app]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_label_app]
+        regex: enterprise-app
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        target_label: node
+      - source_labels: [__meta_kubernetes_pod_ip]
+        target_label: __address__
+        replacement: "${1}:8000"

@@ -1,0 +1,12 @@
+---
+- name: Installer node-exporter
+  apt:
+    name: prometheus-node-exporter
+    state: present
+    update_cache: true
+
+- name: Activer node-exporter
+  systemd:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true

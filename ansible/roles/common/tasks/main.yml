@@ -1,0 +1,53 @@
+---
+- name: Mettre à jour le cache apt
+  apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Installer les paquets de base
+  apt:
+    name:
+      - curl
+      - vim
+      - htop
+      - qemu-guest-agent
+    state: present
+
+- name: Activer qemu-guest-agent
+  systemd:
+    name: qemu-guest-agent
+    state: started
+    enabled: true
+
+- name: Désactiver la gestion de /etc/hosts par cloud-init
+  copy:
+    dest: /etc/cloud/cloud.cfg.d/99-hosts.cfg
+    content: "manage_etc_hosts: false\n"
+    mode: "0644"
+
+- name: Vérifier la présence du modèle cloud-init
+  stat:
+    path: /etc/cloud/templates/hosts.debian.tmpl
+  register: hosts_template
+
+- name: Déclarer le registry GitLab dans /etc/hosts
+  lineinfile:
+    path: /etc/hosts
+    line: "{{ gitlab_ip }} {{ gitlab_host }}"
+
+- name: Déclarer le registry GitLab dans le modèle cloud-init
+  lineinfile:
+    path: /etc/cloud/templates/hosts.debian.tmpl
+    line: "{{ gitlab_ip }} {{ gitlab_host }}"
+  when: hosts_template.stat.exists
+
+- name: Déclarer le domaine de l'application sur le poste de commande
+  lineinfile:
+    path: "{{ item }}"
+    line: "{{ k3s_master_ip }} {{ app_host }}"
+  loop:
+    - /etc/hosts
+    - /etc/cloud/templates/hosts.debian.tmpl
+  when:
+    - inventory_hostname == 'devops-01'
+    - hosts_template.stat.exists or item == '/etc/hosts'

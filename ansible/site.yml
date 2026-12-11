@@ -1,0 +1,32 @@
+---
+- name: Préparation commune
+  hosts: all
+  become: true
+  roles:
+    - common
+
+- name: Serveur k3s
+  hosts: k3s_masters
+  become: true
+  roles:
+    - k3s_server
+
+- name: Agents k3s
+  hosts: k3s_workers
+  become: true
+  vars:
+    k3s_cluster_token: "{{ hostvars['k3s-master']['k3s_cluster_token'] }}"
+  roles:
+    - k3s_agent
+
+- name: Durcissement
+  hosts: servers
+  become: true
+  roles:
+    - hardening
+
+- name: Exporters de supervision
+  hosts: k3s_masters:k3s_workers:servers
+  become: true
+  roles:
+    - node_exporter

@@ -1,0 +1,11 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+crash.log
+.env
+k8s-token
+*.retry
+__pycache__/
+.pytest_cache/
+.trivycache/

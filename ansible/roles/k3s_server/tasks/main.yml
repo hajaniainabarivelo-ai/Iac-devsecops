@@ -1,0 +1,51 @@
+---
+- name: Vérifier si k3s fonctionne
+  command: k3s kubectl version --client
+  register: k3s_check
+  failed_when: false
+  changed_when: false
+
+- name: Installer k3s en mode serveur
+  shell: >
+    curl -sfL https://get.k3s.io |
+    INSTALL_K3S_VERSION="{{ k3s_version }}"
+    sh -s - --write-kubeconfig-mode 644
+  when: k3s_check.rc != 0
+
+- name: Attendre que le noeud soit prêt
+  command: k3s kubectl get node
+  register: k3s_node
+  until: "' Ready ' in k3s_node.stdout"
+  retries: 20
+  delay: 10
+  changed_when: false
+
+- name: Lire le token du cluster
+  slurp:
+    src: /var/lib/rancher/k3s/server/node-token
+  register: k3s_token_raw
+
+- name: Mémoriser le token
+  set_fact:
+    k3s_cluster_token: "{{ k3s_token_raw['content'] | b64decode | trim }}"
+
+- name: Créer le dossier de configuration k3s
+  file:
+    path: /etc/rancher/k3s
+    state: directory
+    mode: "0755"
+
+- name: Configurer l'accès au registry GitLab
+  copy:
+    dest: /etc/rancher/k3s/registries.yaml
+    mode: "0644"
+    content: |
+      mirrors:
+        "{{ gitlab_registry }}":
+          endpoint:
+            - "http://{{ gitlab_registry }}"
+      configs:
+        "{{ gitlab_registry }}":
+          tls:
+            insecure_skip_verify: true
+  notify: Redémarrer k3s

@@ -1,0 +1,33 @@
+---
+- name: Installer fail2ban
+  apt:
+    name: fail2ban
+    state: present
+    update_cache: true
+
+- name: Configurer la prison sshd
+  copy:
+    dest: /etc/fail2ban/jail.local
+    mode: "0644"
+    content: |
+      [sshd]
+      enabled = true
+      maxretry = 5
+      bantime = 1h
+  notify: Redémarrer fail2ban
+
+- name: Activer fail2ban
+  systemd:
+    name: fail2ban
+    state: started
+    enabled: true
+
+- name: Durcir la configuration SSH
+  copy:
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    mode: "0644"
+    content: |
+      PasswordAuthentication no
+      PermitRootLogin no
+    validate: sshd -t -f %s
+  notify: Redémarrer ssh
